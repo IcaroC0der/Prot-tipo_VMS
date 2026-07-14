@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VMS — Protótipo</title>
+<style>
+  :root {
+    --bg: #16181d;
+    --surface: #1e2128;
+    --surface-2: #262a33;
+    --border: #333845;
+    --text: #e8eaef;
+    --text-dim: #8b91a0;
+    --accent: #5b9dd9;
+    --rec: #e05252;
+    --ok: #57b87a;
+    --mono: "SF Mono", "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
+    --sans: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans); min-height: 100vh; }
+
+  header {
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--surface);
+  }
+  header .logo { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: .04em; }
+  header .logo svg { color: var(--accent); }
+  header .clock { margin-left: auto; font-family: var(--mono); font-size: 13px; color: var(--text-dim); }
+
+  nav { display: flex; gap: 4px; padding: 0 24px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  nav button {
+    background: none; border: none; color: var(--text-dim); font: inherit; font-size: 14px;
+    padding: 12px 16px; cursor: pointer; border-bottom: 2px solid transparent;
+  }
+  nav button:hover { color: var(--text); }
+  nav button.active { color: var(--text); border-bottom-color: var(--accent); }
+  nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+  main { padding: 24px; max-width: 1100px; margin: 0 auto; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  h2 { font-size: 16px; font-weight: 600; margin-bottom: 16px; }
+  .muted { color: var(--text-dim); font-size: 13px; }
+
+  /* ---- Live ---- */
+  .live-toolbar { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+  select, input {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 14px;
+  }
+  select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 8px 14px; border-radius: 6px; font: inherit; font-size: 14px; cursor: pointer;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #10141a; font-weight: 600; }
+  .btn.danger { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: 600; }
+  .btn svg { flex: none; }
+
+  .monitor {
+    position: relative; background: #000; border: 1px solid var(--border); border-radius: 8px;
+    aspect-ratio: 16 / 9; overflow: hidden; display: flex; align-items: center; justify-content: center;
+  }
+  .monitor img { width: 100%; height: 100%; object-fit: contain; }
+  .monitor .placeholder { color: var(--text-dim); font-size: 14px; text-align: center; padding: 24px; }
+  .osd {
+    position: absolute; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 12px; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.9);
+    pointer-events: none;
+  }
+  .rec-badge { display: none; align-items: center; gap: 6px; font-weight: 700; color: var(--rec); }
+  .rec-badge.on { display: inline-flex; }
+  .rec-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--rec); animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+
+  /* ---- Tables / cards ---- */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--text-dim); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  td.mono, .mono { font-family: var(--mono); font-size: 13px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
+  .status.online .dot { background: var(--ok); }
+  .status.offline .dot { background: var(--rec); }
+  .row-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .icon-btn { background: none; border: none; color: var(--text-dim); cursor: pointer; padding: 6px; border-radius: 6px; display: inline-flex; }
+  .icon-btn:hover { color: var(--text); background: var(--surface-2); }
+  .icon-btn:focus-visible { outline: 2px solid var(--accent); }
+
+  /* ---- Form ---- */
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; }
+  .field input { width: 100%; }
+  .form-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .hint { font-size: 12px; color: var(--text-dim); margin-top: 10px; }
+  .hint code { font-family: var(--mono); background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+
+  /* ---- Gallery ---- */
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .card img, .card video { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: #000; display: block; }
+  .card .meta { padding: 10px 12px; font-size: 12px; color: var(--text-dim); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 18px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+  .empty { color: var(--text-dim); font-size: 14px; padding: 30px 0; text-align: center; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+    VMS
+  </div>
+  <div class="clock mono" id="clock"></div>
+</header>
+
+<nav>
+  <button data-view="live" class="active">Ao vivo</button>
+  <button data-view="devices">Dispositivos</button>
+  <button data-view="recordings">Gravações</button>
+  <button data-view="snapshots">Snapshots</button>
+</nav>
+
+<main>
+
+  <!-- ================= AO VIVO ================= -->
+  <section class="view active" id="view-live">
+    <div class="live-toolbar">
+      <select id="live-device"></select>
+      <button class="btn" id="btn-snapshot">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        Capturar print
+      </button>
+      <button class="btn primary" id="btn-rec">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>
+        Iniciar gravação
+      </button>
+    </div>
+    <div class="monitor">
+      <div class="placeholder" id="live-placeholder">Cadastre uma câmera em Dispositivos para começar</div>
+      <video id="live-video" autoplay muted playsinline style="display:none;width:100%;height:100%;object-fit:contain"></video>
+      <div class="osd">
+        <span id="osd-name"></span>
+        <span class="rec-badge" id="rec-badge"><span class="rec-dot"></span>REC</span>
+        <span id="osd-time"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= DISPOSITIVOS ================= -->
+  <section class="view" id="view-devices">
+    <div class="panel">
+      <h2 id="form-title">Adicionar câmera</h2>
+      <div class="form-grid">
+        <div class="field"><label for="f-name">Nome</label><input id="f-name" placeholder="Câmera Entrada"></div>
+        <div class="field"><label for="f-ip">Endereço IP</label><input id="f-ip" placeholder="192.168.0.50"></div>
+        <div class="field"><label for="f-port">Porta RTSP</label><input id="f-port" type="number" value="554"></div>
+        <div class="field"><label for="f-rtsp">Caminho RTSP</label><input id="f-rtsp" placeholder="/Streaming/Channels/101"></div>
+        <div class="field"><label for="f-user">Usuário (opcional)</label><input id="f-user" autocomplete="off"></div>
+        <div class="field"><label for="f-pass">Senha (opcional)</label><input id="f-pass" type="password" autocomplete="new-password"></div>
+      </div>
+      <div class="form-actions">
+        <button class="btn primary" id="btn-save-device">Salvar câmera</button>
+        <button class="btn" id="btn-cancel-edit" style="display:none">Cancelar edição</button>
+      </div>
+      <p class="hint">O caminho RTSP varia por fabricante: <code>/Streaming/Channels/101</code> (Hikvision), <code>/cam/realmonitor?channel=1&amp;subtype=0</code> (Dahua/Intelbras), <code>/live</code> ou <code>/h264</code> (genéricos). A porta RTSP costuma ser <code>554</code>. Sem câmera na rede? Use <code>test://demo</code> como caminho RTSP para uma fonte sintética de testes fluida.</p>
+    </div>
+
+    <table>
+      <thead><tr><th>Nome</th><th>Endereço</th><th>Status</th><th></th></tr></thead>
+      <tbody id="device-rows"></tbody>
+    </table>
+    <div class="empty" id="devices-empty" style="display:none">Nenhuma câmera cadastrada</div>
+  </section>
+
+  <!-- ================= GRAVAÇÕES ================= -->
+  <section class="view" id="view-recordings">
+    <h2>Gravações</h2>
+    <div class="gallery" id="recordings-list"></div>
+    <div class="empty" id="recordings-empty" style="display:none">Nenhuma gravação salva</div>
+  </section>
+
+  <!-- ================= SNAPSHOTS ================= -->
+  <section class="view" id="view-snapshots">
+    <h2>Snapshots</h2>
+    <div class="gallery" id="snapshots-list"></div>
+    <div class="empty" id="snapshots-empty" style="display:none">Nenhum snapshot salvo</div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const api = (path, opts) => fetch('/api' + path, opts).then(async r => {
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || 'Erro ' + r.status);
+  return data;
+});
+
+const $ = (id) => document.getElementById(id);
+let devices = [];
+let currentDeviceId = null;
+let isRecording = false;
+let editingId = null;
+
+// ---- toast ----
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+// ---- relógio / OSD ----
+setInterval(() => {
+  const now = new Date().toLocaleString('pt-BR');
+  $('clock').textContent = now;
+  $('osd-time').textContent = now;
+}, 1000);
+
+// ---- navegação ----
+document.querySelectorAll('nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    btn.classList.add('active');
+    $('view-' + btn.dataset.view).classList.add('active');
+    if (btn.dataset.view === 'recordings') loadRecordings();
+    if (btn.dataset.view === 'snapshots') loadSnapshots();
+    if (btn.dataset.view === 'devices') loadDevices();
+  });
+});
+
+// ---- dispositivos ----
+async function loadDevices() {
+  devices = await api('/devices');
+  renderDeviceRows();
+  renderLiveSelect();
+}
+
+function renderDeviceRows() {
+  const tbody = $('device-rows');
+  tbody.innerHTML = '';
+  $('devices-empty').style.display = devices.length ? 'none' : 'block';
+  devices.forEach(d => {
+    const tr = document.createElement('tr');
+    const statusCls = d.last_status === 'online' ? 'online' : (d.last_status === 'offline' ? 'offline' : '');
+    tr.innerHTML = `
+      <td>${esc(d.name)}</td>
+      <td class="mono">${esc(d.ip_address)}:${d.rtsp_port}${esc(d.rtsp_path)}</td>
+      <td><span class="status ${statusCls}"><span class="dot"></span>${d.last_status ? esc(d.last_status) : 'não testado'}</span></td>
+      <td>
+        <div class="row-actions">
+          <button class="btn" data-act="test" data-id="${d.id}">Testar conexão</button>
+          <button class="icon-btn" data-act="edit" data-id="${d.id}" title="Editar" aria-label="Editar">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
+          </button>
+          <button class="icon-btn" data-act="delete" data-id="${d.id}" title="Remover" aria-label="Remover">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+        </div>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+$('device-rows').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const device = devices.find(d => d.id === id);
+
+  if (btn.dataset.act === 'test') {
+    btn.disabled = true; btn.textContent = 'Testando...';
+    try {
+      const r = await api(`/devices/${id}/test-connection`, { method: 'POST' });
+      toast(r.status === 'online' ? 'Câmera online' : 'Câmera offline: ' + (r.error || ''));
+    } catch (err) { toast(err.message); }
+    btn.disabled = false; btn.textContent = 'Testar conexão';
+    loadDevices();
+  }
+
+  if (btn.dataset.act === 'edit') {
+    editingId = id;
+    $('form-title').textContent = 'Editar câmera';
+    $('f-name').value = device.name;
+    $('f-ip').value = device.ip_address;
+    $('f-port').value = device.rtsp_port;
+    $('f-rtsp').value = device.rtsp_path;
+    $('f-user').value = device.username || '';
+    $('f-pass').value = '';
+    $('btn-save-device').textContent = 'Salvar alterações';
+    $('btn-cancel-edit').style.display = 'inline-flex';
+  }
+
+  if (btn.dataset.act === 'delete') {
+    if (!confirm(`Remover a câmera "${device.name}"? Gravações e snapshots já salvos serão mantidos.`)) return;
+    try {
+      await api(`/devices/${id}`, { method: 'DELETE' });
+      toast('Câmera removida');
+      loadDevices();
+    } catch (err) { toast(err.message); }
+  }
+});
+
+function resetForm() {
+  editingId = null;
+  $('form-title').textContent = 'Adicionar câmera';
+  ['f-name','f-ip','f-rtsp','f-user','f-pass'].forEach(id => $(id).value = '');
+  $('f-port').value = 554;
+  $('btn-save-device').textContent = 'Salvar câmera';
+  $('btn-cancel-edit').style.display = 'none';
+}
+
+$('btn-cancel-edit').addEventListener('click', resetForm);
+
+$('btn-save-device').addEventListener('click', async () => {
+  const body = {
+    name: $('f-name').value.trim(),
+    ip_address: $('f-ip').value.trim(),
+    rtsp_port: Number($('f-port').value) || 554,
+    rtsp_path: $('f-rtsp').value.trim(),
+    username: $('f-user').value.trim() || undefined,
+    password: $('f-pass').value || undefined,
+  };
+  if (!body.name || !body.ip_address || !body.rtsp_path) {
+    return toast('Preencha nome, IP e caminho RTSP');
+  }
+  try {
+    if (editingId) {
+      await api(`/devices/${editingId}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      toast('Câmera atualizada');
+    } else {
+      await api('/devices', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+      toast('Câmera cadastrada');
+    }
+    resetForm();
+    loadDevices();
+  } catch (err) { toast(err.message); }
+});
+
+// ---- ao vivo ----
+function renderLiveSelect() {
+  const sel = $('live-device');
+  const prev = currentDeviceId;
+  sel.innerHTML = '';
+  devices.forEach(d => {
+    const opt = document.createElement('option');
+    opt.value = d.id;
+    opt.textContent = d.name;
+    sel.appendChild(opt);
+  });
+  if (devices.length === 0) {
+    currentDeviceId = null;
+    detachStream();
+    $('live-video').style.display = 'none';
+    $('live-placeholder').style.display = 'block';
+    return;
+  }
+  currentDeviceId = devices.find(d => d.id === prev) ? prev : devices[0].id;
+  sel.value = currentDeviceId;
+  attachStream();
+  refreshRecordingState();
+}
+
+// ---- ao vivo via MSE: fMP4 (H.264) sobre WebSocket ----
+let liveWs = null;
+let mediaSource = null;
+let sourceBuffer = null;
+let segQueue = [];
+
+function detachStream() {
+  if (liveWs) { try { liveWs.onclose = null; liveWs.close(); } catch {} liveWs = null; }
+  segQueue = [];
+  sourceBuffer = null;
+  mediaSource = null;
+  const v = $('live-video');
+  try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+}
+
+function attachStream() {
+  const device = devices.find(d => d.id === currentDeviceId);
+  if (!device) return;
+  detachStream();
+  $('live-placeholder').style.display = 'none';
+  const v = $('live-video');
+  v.style.display = 'block';
+  $('osd-name').textContent = device.name;
+
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const ws = new WebSocket(`${proto}://${location.host}/api/devices/${device.id}/live`);
+  ws.binaryType = 'arraybuffer';
+  liveWs = ws;
+  ws.onmessage = (ev) => {
+    if (typeof ev.data === 'string') {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === 'init') setupMediaSource(v, msg.codec);
+      return;
+    }
+    segQueue.push(new Uint8Array(ev.data)); // init segment e depois segmentos de midia
+    flushQueue();
+  };
+  ws.onerror = () => toast('Falha na conexão do vídeo ao vivo');
+}
+
+function setupMediaSource(video, codec) {
+  if (!('MediaSource' in window) || !MediaSource.isTypeSupported(codec)) {
+    return toast('Navegador não suporta o codec do vídeo: ' + codec);
+  }
+  mediaSource = new MediaSource();
+  video.src = URL.createObjectURL(mediaSource);
+  video.addEventListener('canplay', () => video.play().catch(() => {}), { once: true });
+  mediaSource.addEventListener('sourceopen', () => {
+    URL.revokeObjectURL(video.src);
+    sourceBuffer = mediaSource.addSourceBuffer(codec);
+    sourceBuffer.mode = 'segments';
+    sourceBuffer.addEventListener('updateend', () => { keepLiveEdge(video); trimBuffer(video); flushQueue(); });
+    flushQueue();
+  }, { once: true });
+}
+
+function flushQueue() {
+  if (!sourceBuffer || sourceBuffer.updating || segQueue.length === 0) return;
+  try { sourceBuffer.appendBuffer(segQueue.shift()); }
+  catch (e) { if (e.name === 'QuotaExceededError') trimBuffer($('live-video'), true); }
+}
+
+// Remove buffer antigo para limitar memoria e latencia.
+function trimBuffer(video, aggressive) {
+  if (!sourceBuffer || sourceBuffer.updating || !sourceBuffer.buffered.length) return;
+  const start = sourceBuffer.buffered.start(0);
+  const removeEnd = (video.currentTime || 0) - (aggressive ? 4 : 30);
+  if (removeEnd > start + 1) { try { sourceBuffer.remove(start, removeEnd); } catch {} }
+}
+
+// Se a reproducao ficar para tras, salta para perto do "ao vivo".
+function keepLiveEdge(video) {
+  if (!video.buffered.length) return;
+  const edge = video.buffered.end(video.buffered.length - 1);
+  if (edge - video.currentTime > 6) video.currentTime = edge - 0.5;
+}
+
+$('live-device').addEventListener('change', (e) => {
+  currentDeviceId = e.target.value;
+  attachStream();
+  refreshRecordingState();
+});
+
+// Fallback de autoplay: se o navegador bloquear o autoplay do <video muted>,
+// a primeira interacao do usuario inicia a reproducao.
+document.addEventListener('pointerdown', () => {
+  const v = $('live-video');
+  if (v && v.paused && v.getAttribute('src')) v.play().catch(() => {});
+});
+
+$('btn-snapshot').addEventListener('click', async () => {
+  if (!currentDeviceId) return toast('Nenhuma câmera selecionada');
+  const btn = $('btn-snapshot');
+  btn.disabled = true;
+  try {
+    await api(`/devices/${currentDeviceId}/snapshot`, { method: 'POST' });
+    toast('Print capturado');
+  } catch (err) { toast(err.message); }
+  btn.disabled = false;
+});
+
+// ---- gravacao server-side (FFmpeg grava o RTSP direto em MP4) ----
+let currentRecordingId = null;
+
+function setRecUI(recording) {
+  isRecording = recording;
+  const btn = $('btn-rec');
+  $('rec-badge').classList.toggle('on', recording);
+  if (recording) {
+    btn.classList.remove('primary'); btn.classList.add('danger');
+    btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1"/></svg> Parar gravação';
+  } else {
+    btn.classList.add('primary'); btn.classList.remove('danger');
+    btn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg> Iniciar gravação';
+  }
+}
+
+// Restaura o estado do botao conforme o device selecionado (gravacao vive no servidor).
+async function refreshRecordingState() {
+  currentRecordingId = null;
+  setRecUI(false);
+  if (!currentDeviceId) return;
+  try {
+    const s = await api(`/devices/${currentDeviceId}/recording-state`);
+    if (s.recording_id) { currentRecordingId = s.recording_id; setRecUI(true); }
+  } catch {}
+}
+
+$('btn-rec').addEventListener('click', async () => {
+  if (!currentDeviceId) return toast('Nenhuma câmera selecionada');
+  const btn = $('btn-rec');
+  btn.disabled = true;
+  try {
+    if (isRecording && currentRecordingId) {
+      const r = await api(`/recordings/${currentRecordingId}/stop`, { method: 'POST' });
+      currentRecordingId = null;
+      setRecUI(false);
+      toast(`Gravação salva (${r.duration_seconds || 0}s)`);
+      if ($('view-recordings').classList.contains('active')) loadRecordings();
+    } else {
+      const r = await api(`/devices/${currentDeviceId}/recordings/start`, { method: 'POST' });
+      currentRecordingId = r.recording_id;
+      setRecUI(true);
+      toast('Gravação iniciada no servidor');
+    }
+  } catch (err) { toast(err.message); }
+  btn.disabled = false;
+});
+
+// ---- gravações ----
+async function loadRecordings() {
+  const list = await api('/recordings');
+  const el = $('recordings-list');
+  el.innerHTML = '';
+  $('recordings-empty').style.display = list.length ? 'none' : 'block';
+  list.forEach(r => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const dur = r.duration_seconds != null ? fmtDur(r.duration_seconds) : 'em andamento';
+    card.innerHTML = `
+      <video controls preload="metadata" src="/api/recordings/${r.id}/file"></video>
+      <div class="meta">
+        <span>${esc(r.device_name)}<br>${fmtDate(r.started_at)} · ${dur} · ${fmtSize(r.file_size_bytes)}</span>
+        <span style="display:flex;gap:4px">
+          <a class="icon-btn" href="/api/recordings/${r.id}/file" download title="Baixar" aria-label="Baixar">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </a>
+          <button class="icon-btn" data-del-rec="${r.id}" title="Excluir" aria-label="Excluir">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+        </span>
+      </div>`;
+    el.appendChild(card);
+  });
+}
+
+$('recordings-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-del-rec]');
+  if (!btn) return;
+  if (!confirm('Excluir esta gravação permanentemente?')) return;
+  try {
+    await api(`/recordings/${btn.dataset.delRec}`, { method: 'DELETE' });
+    toast('Gravação excluída');
+    loadRecordings();
+  } catch (err) { toast(err.message); }
+});
+
+// ---- snapshots ----
+async function loadSnapshots() {
+  const list = await api('/snapshots');
+  const el = $('snapshots-list');
+  el.innerHTML = '';
+  $('snapshots-empty').style.display = list.length ? 'none' : 'block';
+  list.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <img src="/api/snapshots/${s.id}/file" alt="Snapshot de ${esc(s.device_name)}" loading="lazy">
+      <div class="meta">
+        <span>${esc(s.device_name)}<br>${fmtDate(s.captured_at)} · ${fmtSize(s.file_size_bytes)}</span>
+        <span style="display:flex;gap:4px">
+          <a class="icon-btn" href="/api/snapshots/${s.id}/file" download title="Baixar" aria-label="Baixar">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </a>
+          <button class="icon-btn" data-del-snap="${s.id}" title="Excluir" aria-label="Excluir">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+        </span>
+      </div>`;
+    el.appendChild(card);
+  });
+}
+
+$('snapshots-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-del-snap]');
+  if (!btn) return;
+  if (!confirm('Excluir este snapshot permanentemente?')) return;
+  try {
+    await api(`/snapshots/${btn.dataset.delSnap}`, { method: 'DELETE' });
+    toast('Snapshot excluído');
+    loadSnapshots();
+  } catch (err) { toast(err.message); }
+});
+
+// ---- util ----
+function esc(s) { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; }
+function fmtDate(iso) { return new Date(iso).toLocaleString('pt-BR'); }
+function fmtDur(s) { const m = Math.floor(s / 60); return m > 0 ? `${m}m${s % 60}s` : `${s}s`; }
+function fmtSize(b) { if (b == null) return ''; if (b > 1048576) return (b/1048576).toFixed(1) + ' MB'; if (b > 1024) return (b/1024).toFixed(0) + ' KB'; return b + ' B'; }
+
+loadDevices();
+</script>
+</body>
+</html>

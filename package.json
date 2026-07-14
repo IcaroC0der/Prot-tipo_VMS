@@ -1,0 +1,21 @@
+{
+  "name": "vms-prototype",
+  "version": "0.1.0",
+  "description": "Prototipo de VMS simples: stream ao vivo fluido (RTSP + FFmpeg -> fMP4 -> MSE), snapshot e gravacao server-side de cameras RTSP",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "PORT=${PORT:-8080} node src/server.js",
+    "start": "PORT=${PORT:-8080} node src/server.js",
+    "db:migrate": "prisma migrate dev",
+    "db:push": "prisma db push"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "express": "^5.2.1",
+    "uuid": "^14.0.1",
+    "ws": "^8.21.0"
+  }
+}
